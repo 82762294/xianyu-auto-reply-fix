@@ -176,14 +176,14 @@ class DrissionHandler:
                             try:
                                 self.page.set.window.location(0, 0)
                                 time.sleep(0.2)
-                            except:
+                            except Exception:
                                 pass
 
                             # 方法2: 设置一个大尺寸
                             try:
                                 self.page.set.window.size(1920, 1080)
                                 time.sleep(0.3)
-                            except:
+                            except Exception:
                                 pass
 
                             # 方法3: 执行最大化
@@ -899,7 +899,7 @@ class DrissionHandler:
                         if scroll_amount != 0:
                             self.page.scroll(delta_y=scroll_amount * 100)
                             time.sleep(random.uniform(0.2, 0.6))
-                    except:
+                    except Exception:
                         # 如果滚动失败，就做个移动代替
                         self.page.actions.move(
                             offset_x=random.randint(-50, 50),
@@ -1179,7 +1179,7 @@ class DrissionHandler:
                                     if retry_button:
                                         logger.info(f"找到重试按钮: {selector}")
                                         break
-                                except:
+                                except Exception:
                                     continue
 
                             if retry_button:
@@ -1294,8 +1294,8 @@ class DrissionHandler:
                     # 确保清理监听
                     try:
                         self.page.listen.stop()
-                    except:
-                        pass
+                    except Exception as listen_e:
+                        logger.debug(f"停止页面监听失败: {listen_e}")
 
             logger.error("超过最大重试次数，获取 cookies 失败")
 
@@ -1310,8 +1310,8 @@ class DrissionHandler:
             # 确保浏览器被关闭
             try:
                 self.close()
-            except:
-                pass
+            except Exception as close_e:
+                logger.debug(f"关闭浏览器失败: {close_e}")
 
 
     def _calculate_slide_distance(self):
@@ -1345,7 +1345,7 @@ class DrissionHandler:
                                 track_width = track_rect.width
                                 logger.info(f"找到轨道元素 {selector}，宽度: {track_width}px")
                                 break
-                    except:
+                    except Exception:
                         continue
 
                 if track_width:
@@ -2009,7 +2009,7 @@ def trans_cookies(cookies_str: str) -> Dict[str, str]:
             parts = cookie.split('=', 1)
             if len(parts) == 2:
                 cookies[parts[0]] = parts[1]
-        except:
+        except (ValueError, IndexError):
             continue
     return cookies
 

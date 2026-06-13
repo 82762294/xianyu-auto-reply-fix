@@ -41,6 +41,7 @@ class CookieManager:
             logger.info(f"从数据库加载了 {len(self.cookies)} 个Cookie、{len(self.keywords)} 组关键字、{len(self.cookie_status)} 个状态记录和 {len(self.auto_confirm_settings)} 个自动确认设置")
         except Exception as e:
             logger.error(f"从数据库加载数据失败: {e}")
+            raise
 
     def reload_from_db(self):
         """重新从数据库加载所有数据（用于备份导入后刷新）"""
@@ -78,8 +79,8 @@ class CookieManager:
             try:
                 import sys
                 sys.stdout.flush()
-            except:
-                pass
+            except Exception as flush_e:
+                logger.debug(f"【{cookie_id}】stdout flush failed: {flush_e}")
 
             await live.main()
 
@@ -91,8 +92,8 @@ class CookieManager:
             try:
                 import sys
                 sys.stdout.flush()
-            except:
-                pass
+            except Exception as flush_e:
+                logger.debug(f"【{cookie_id}】stdout flush failed: {flush_e}")
         except Exception as e:
             logger.error(f"【{cookie_id}】XianyuLive 任务异常: {e}")
             import traceback
@@ -101,8 +102,8 @@ class CookieManager:
             try:
                 import sys
                 sys.stdout.flush()
-            except:
-                pass
+            except Exception as flush_e:
+                logger.debug(f"【{cookie_id}】stdout flush failed: {flush_e}")
         finally:
             # 清理实例引用
             self.live_instances.pop(cookie_id, None)
@@ -111,8 +112,8 @@ class CookieManager:
             try:
                 import sys
                 sys.stdout.flush()
-            except:
-                pass
+            except Exception as flush_e:
+                logger.debug(f"【{cookie_id}】stdout flush failed: {flush_e}")
 
     async def _add_cookie_async(self, cookie_id: str, cookie_value: str, user_id: int = None):
         # 获取或创建该cookie_id的锁

@@ -1495,7 +1495,8 @@ class XianyuLive:
             from db_manager import db_manager
             val = db_manager.get_system_setting('message_debounce_delay')
             return int(val) if val else self._message_debounce_delay
-        except Exception:
+        except (ValueError, TypeError, Exception) as e:
+            logger.debug(f"【{self.cookie_id}】读取消息防抖延迟配置失败，使用默认值: {e}")
             return self._message_debounce_delay
 
     def _init_order_status_handler(self):
@@ -2291,8 +2292,8 @@ class XianyuLive:
                                 return 1  # 订单消息 - 高优先级
                             if 'message' in data_str or 'chat' in data_str:
                                 return 2  # 聊天消息 - 中优先级
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        logger.debug(f"【{self.cookie_id}】解析syncPushPackage优先级失败: {e}")
                 
                 # ACK确认消息
                 if message_data.get("code") == 200:
@@ -3401,7 +3402,8 @@ class XianyuLive:
             return {}
         try:
             parsed = json.loads(raw_value)
-        except Exception:
+        except (json.JSONDecodeError, ValueError) as e:
+            logger.debug(f"【{self.cookie_id}】JSON解析失败: {e} (value={raw_value[:80] if len(raw_value) <= 80 else raw_value[:80] + '...'})")
             return {}
         return parsed if isinstance(parsed, dict) else {}
 
@@ -3419,7 +3421,8 @@ class XianyuLive:
                 return {}
             payload = message_6_3.get('5', '')
             return self._load_json_dict(payload)
-        except Exception:
+        except Exception as e:
+            logger.debug(f"【{self.cookie_id}】提取消息卡片载荷失败: {e}")
             return {}
 
     def _extract_message_button_text(self, message_1: Any) -> str:
@@ -3434,7 +3437,8 @@ class XianyuLive:
                 .get('button', {})
                 .get('text', '')
             ).strip()
-        except Exception:
+        except Exception as e:
+            logger.debug(f"【{self.cookie_id}】提取消息卡片按钮文本失败: {e}")
             return ''
 
     def _extract_message_card_title(self, message_1: Any) -> str:
@@ -3448,7 +3452,8 @@ class XianyuLive:
                 .get('exContent', {})
                 .get('title', '')
             ).strip()
-        except Exception:
+        except Exception as e:
+            logger.debug(f"【{self.cookie_id}】提取消息卡片标题失败: {e}")
             return ''
 
     def _classify_message_route(self, *, message: dict, message_1: dict, message_10: dict,
@@ -3462,7 +3467,8 @@ class XianyuLive:
                 message_6_3 = message_6.get('3', {})
                 if isinstance(message_6_3, dict):
                     content_type = message_6_3.get('4', 0)
-        except Exception:
+        except Exception as e:
+            logger.debug(f"【{self.cookie_id}】提取content_type失败: {e}")
             content_type = 0
 
         biz_tag_raw = str(message_10.get('bizTag', '') or '').strip()

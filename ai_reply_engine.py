@@ -512,7 +512,8 @@ class AIReplyEngine:
                 return reply
                 
         except Exception as e:
-            logger.error(f"AI回复生成失败 {cookie_id}: {e}")
+            import traceback
+            logger.error(f"AI回复生成失败 {cookie_id}: {e}\n{traceback.format_exc()}")
             if hasattr(e, 'response') and hasattr(e.response, 'url'):
                 logger.error(f"请求URL: {e.response.url}")
             if hasattr(e, 'request') and hasattr(e.request, 'url'):
@@ -530,7 +531,8 @@ class AIReplyEngine:
             import asyncio as _asyncio
             return await _asyncio.to_thread(self.generate_reply, message, item_info, chat_id, cookie_id, user_id, item_id, skip_wait)
         except Exception as e:
-            logger.error(f"异步生成回复失败: {e}")
+            import traceback
+            logger.error(f"异步生成回复失败 (cookie_id={cookie_id}, chat_id={chat_id}): {e}\n{traceback.format_exc()}")
             return None
     
     def get_conversation_context(self, chat_id: str, cookie_id: str, limit: int = 20) -> List[Dict]:
