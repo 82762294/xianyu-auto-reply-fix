@@ -3,6 +3,13 @@ import time
 import aiohttp
 from loguru import logger
 from utils.xianyu_utils import trans_cookies, generate_sign
+from utils.api_helpers import (
+    safe_str,
+    build_api_params,
+    extract_h5_token,
+    extract_response_cookies,
+    serialize_cookies,
+)
 
 
 class SecureFreeshipping:
@@ -17,12 +24,10 @@ class SecureFreeshipping:
         self.last_token_refresh_time = None
         self.token_refresh_interval = None
 
-    def _safe_str(self, obj):
+    @staticmethod
+    def _safe_str(obj):
         """安全转换为字符串"""
-        try:
-            return str(obj)
-        except:
-            return "无法转换的对象"
+        return safe_str(obj)
 
     async def update_config_cookies(self):
         """更新数据库中的cookies"""
@@ -46,19 +51,7 @@ class SecureFreeshipping:
         if not self.session:
             raise Exception("Session未创建")
 
-        params = {
-            'jsv': '2.7.2',
-            'appKey': '34839810',
-            't': str(int(time.time()) * 1000),
-            'sign': '',
-            'v': '1.0',
-            'type': 'originaljson',
-            'accountSite': 'xianyu',
-            'dataType': 'json',
-            'timeout': '20000',
-            'api': 'mtop.idle.groupon.activity.seller.freeshipping',
-            'sessionOption': 'AutoLoginOnly',
-        }
+        params = build_api_params('mtop.idle.groupon.activity.seller.freeshipping')
 
         data_val = '{"bizOrderId":"' + order_id + '", "itemId":' + item_id + ',"buyerId":' + buyer_id + '}'
         data = {
@@ -70,7 +63,7 @@ class SecureFreeshipping:
         logger.info(f"【{self.cookie_id}】参数详情 - order_id: {order_id}, item_id: {item_id}, buyer_id: {buyer_id}")
 
         # 始终从最新的cookies中获取_m_h5_tk token（刷新后cookies会被更新）
-        token = trans_cookies(self.cookies_str).get('_m_h5_tk', '').split('_')[0] if trans_cookies(self.cookies_str).get('_m_h5_tk') else ''
+        token = extract_h5_token(self.cookies_str)
 
         if token:
             logger.info(f"使用cookies中的_m_h5_tk token: {token}")
@@ -95,21 +88,12 @@ class SecureFreeshipping:
                 res_json = await response.json()
 
                 # 检查并更新Cookie
-                if 'set-cookie' in response.headers:
-                    new_cookies = {}
-                    for cookie in response.headers.getall('set-cookie', []):
-                        if '=' in cookie:
-                            name, value = cookie.split(';')[0].split('=', 1)
-                            new_cookies[name.strip()] = value.strip()
-                    
-                    # 更新cookies
-                    if new_cookies:
-                        self.cookies.update(new_cookies)
-                        # 生成新的cookie字符串
-                        self.cookies_str = '; '.join([f"{k}={v}" for k, v in self.cookies.items()])
-                        # 更新数据库中的Cookie
-                        await self.update_config_cookies()
-                        logger.debug("已更新Cookie到数据库")
+                new_cookies = extract_response_cookies(response)
+                if new_cookies:
+                    self.cookies.update(new_cookies)
+                    self.cookies_str = serialize_cookies(self.cookies)
+                    await self.update_config_cookies()
+                    logger.debug("已更新Cookie到数据库")
 
                 logger.info(f"【{self.cookie_id}】自动免拼发货响应: {res_json}")
                 

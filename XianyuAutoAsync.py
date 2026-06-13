@@ -16,6 +16,13 @@ from utils.xianyu_utils import (
     decrypt, generate_mid, generate_uuid, trans_cookies,
     generate_device_id, generate_sign
 )
+from utils.api_helpers import (
+    safe_str as _safe_str_func,
+    build_api_params,
+    extract_h5_token,
+    extract_response_cookies,
+    serialize_cookies,
+)
 from config import (
     WEBSOCKET_URL, HEARTBEAT_INTERVAL, HEARTBEAT_TIMEOUT,
     TOKEN_REFRESH_INTERVAL, TOKEN_RETRY_INTERVAL, COOKIES_STR,
@@ -661,13 +668,7 @@ class XianyuLive:
     
     def _safe_str(self, e):
         """安全地将异常转换为字符串"""
-        try:
-            return str(e)
-        except Exception:
-            try:
-                return repr(e)
-            except Exception:
-                return "未知错误"
+        return _safe_str_func(e)
 
     def _mask_secret_value(self, value: str, head: int = 6, tail: int = 4) -> str:
         text = str(value or '')
@@ -5157,33 +5158,24 @@ class XianyuLive:
             # 生成更精确的时间戳
             timestamp = str(int(time.time() * 1000))
 
-            params = {
-                'jsv': '2.7.2',
-                'appKey': '34839810',
-                't': timestamp,
-                'sign': '',
-                'v': '1.0',
-                'type': 'originaljson',
-                'accountSite': 'xianyu',
-                'dataType': 'json',
-                'timeout': '20000',
-                'api': 'mtop.taobao.idlemessage.pc.login.token',
-                'sessionOption': 'AutoLoginOnly',
-                'dangerouslySetWindvaneParams': '%5Bobject%20Object%5D',
-                'smToken': 'token',
-                'queryToken': 'sm',
-                'sm': 'sm',
-                'spm_cnt': 'a21ybx.im.0.0',
-                'spm_pre': 'a21ybx.home.sidebar.1.4c053da6vYwnmf',
-                'log_id': '4c053da6vYwnmf'
-            }
+            params = build_api_params(
+                'mtop.taobao.idlemessage.pc.login.token',
+                timestamp=timestamp,
+                dangerouslySetWindvaneParams='%5Bobject%20Object%5D',
+                smToken='token',
+                queryToken='sm',
+                sm='sm',
+                spm_cnt='a21ybx.im.0.0',
+                spm_pre='a21ybx.home.sidebar.1.4c053da6vYwnmf',
+                log_id='4c053da6vYwnmf',
+            )
             data_val = '{"appKey":"444e9908a51d1cb236a27862abc769c9","deviceId":"' + self.device_id + '"}'
             data = {
                 'data': data_val,
             }
 
             # 获取token
-            token = trans_cookies(self.cookies_str).get('_m_h5_tk', '').split('_')[0] if trans_cookies(self.cookies_str).get('_m_h5_tk') else ''
+            token = extract_h5_token(self.cookies_str)
 
             sign = generate_sign(params['t'], token, data_val)
             params['sign'] = sign
@@ -5229,21 +5221,12 @@ class XianyuLive:
                     logger.debug(f"【{self.cookie_id}】Token刷新响应: status={response.status}, ret={ret_info}")
 
                     # 检查并更新Cookie
-                    if 'set-cookie' in response.headers:
-                        new_cookies = {}
-                        for cookie in response.headers.getall('set-cookie', []):
-                            if '=' in cookie:
-                                name, value = cookie.split(';')[0].split('=', 1)
-                                new_cookies[name.strip()] = value.strip()
-
-                        # 更新cookies
-                        if new_cookies:
-                            self.cookies.update(new_cookies)
-                            # 生成新的cookie字符串
-                            self.cookies_str = '; '.join([f"{k}={v}" for k, v in self.cookies.items()])
-                            # 更新数据库中的Cookie
-                            await self.update_config_cookies()
-                            logger.warning("已更新Cookie到数据库")
+                    new_cookies = extract_response_cookies(response)
+                    if new_cookies:
+                        self.cookies.update(new_cookies)
+                        self.cookies_str = serialize_cookies(self.cookies)
+                        await self.update_config_cookies()
+                        logger.warning("已更新Cookie到数据库")
 
                     if isinstance(res_json, dict):
                         ret_value = res_json.get('ret', [])
@@ -5927,7 +5910,7 @@ class XianyuLive:
                     return False
 
                 # 使用合并后的cookies字符串
-                new_cookies_str = '; '.join([f"{k}={v}" for k, v in merged_cookies_dict.items()])
+                new_cookies_str = serialize_cookies(merged_cookies_dict)
                 new_cookies_dict = merged_cookies_dict
 
             except Exception as merge_e:
@@ -6279,7 +6262,7 @@ class XianyuLive:
                 logger.info(f"【{self.cookie_id}】==========================================")
                 
                 # 将cookie字典转换为字符串格式
-                new_cookies_str = '; '.join([f"{k}={v}" for k, v in result.items()])
+                new_cookies_str = serialize_cookies(result)
                 logger.info(f"【{self.cookie_id}】Cookie字符串摘要: {self._summarize_cookie_string(new_cookies_str)}")
                 
                 # 记录密码登录时间，防止重复登录
@@ -7265,20 +7248,7 @@ class XianyuLive:
         if not self.session:
             await self.create_session()
 
-        params = {
-            'jsv': '2.7.2',
-            'appKey': '34839810',
-            't': str(int(time.time()) * 1000),
-            'sign': '',
-            'v': '1.0',
-            'type': 'originaljson',
-            'accountSite': 'xianyu',
-            'dataType': 'json',
-            'timeout': '20000',
-            'api': 'mtop.taobao.idle.pc.detail',
-            'sessionOption': 'AutoLoginOnly',
-            'spm_cnt': 'a21ybx.im.0.0',
-        }
+        params = build_api_params('mtop.taobao.idle.pc.detail', spm_cnt='a21ybx.im.0.0')
 
         data_val = '{"itemId":"' + item_id + '"}'
         data = {
@@ -7286,14 +7256,13 @@ class XianyuLive:
         }
 
         # 始终从最新的cookies中获取_m_h5_tk token（刷新后cookies会被更新）
-        token = trans_cookies(self.cookies_str).get('_m_h5_tk', '').split('_')[0] if trans_cookies(self.cookies_str).get('_m_h5_tk') else ''
+        token = extract_h5_token(self.cookies_str)
 
         if token:
             logger.warning(f"使用cookies中的_m_h5_tk token: {self._mask_secret_value(token, head=6, tail=4)}")
         else:
             logger.warning("cookies中没有找到_m_h5_tk token")
 
-        from utils.xianyu_utils import generate_sign
         sign = generate_sign(params['t'], token, data_val)
         params['sign'] = sign
 
@@ -7306,21 +7275,12 @@ class XianyuLive:
                 res_json = await response.json()
 
                 # 检查并更新Cookie
-                if 'set-cookie' in response.headers:
-                    new_cookies = {}
-                    for cookie in response.headers.getall('set-cookie', []):
-                        if '=' in cookie:
-                            name, value = cookie.split(';')[0].split('=', 1)
-                            new_cookies[name.strip()] = value.strip()
-
-                    # 更新cookies
-                    if new_cookies:
-                        self.cookies.update(new_cookies)
-                        # 生成新的cookie字符串
-                        self.cookies_str = '; '.join([f"{k}={v}" for k, v in self.cookies.items()])
-                        # 更新数据库中的Cookie
-                        await self.update_config_cookies()
-                        logger.warning("已更新Cookie到数据库")
+                new_cookies = extract_response_cookies(response)
+                if new_cookies:
+                    self.cookies.update(new_cookies)
+                    self.cookies_str = serialize_cookies(self.cookies)
+                    await self.update_config_cookies()
+                    logger.warning("已更新Cookie到数据库")
 
                 logger.warning(f"商品信息获取成功: {res_json}")
                 # 检查返回状态
@@ -11161,7 +11121,7 @@ class XianyuLive:
                 return False
 
             # 生成真实cookie字符串
-            real_cookies_str = '; '.join([f"{k}={v}" for k, v in real_cookies_dict.items()])
+            real_cookies_str = serialize_cookies(real_cookies_dict)
 
             logger.info(f"【{target_cookie_id}】真实Cookie已获取，包含 {len(real_cookies_dict)} 个字段")
             
@@ -11490,7 +11450,7 @@ class XianyuLive:
             self._log_protected_merge_event("browser_stabilization_protected_merge", merge_result)
 
             # 生成真实cookie字符串
-            real_cookies_str = '; '.join([f"{k}={v}" for k, v in real_cookies_dict.items()])
+            real_cookies_str = serialize_cookies(real_cookies_dict)
 
             logger.info(f"【{self.cookie_id}】真实Cookie已获取，包含 {len(real_cookies_dict)} 个字段")
             logger.info(f"【{self.cookie_id}】真实Cookie摘要: {self._summarize_cookie_string(real_cookies_str)}")
@@ -11823,7 +11783,7 @@ class XianyuLive:
 
             # 更新self.cookies和cookies_str
             self.cookies = merged_cookies_dict
-            self.cookies_str = '; '.join([f"{k}={v}" for k, v in self.cookies.items()])
+            self.cookies_str = serialize_cookies(self.cookies)
 
             logger.info(f"【{self.cookie_id}】Cookie已更新，包含 {len(new_cookies_dict)} 个字段")
 
@@ -14221,21 +14181,11 @@ class XianyuLive:
         if not self.session:
             await self.create_session()
 
-        params = {
-            'jsv': '2.7.2',
-            'appKey': '34839810',
-            't': str(int(time.time()) * 1000),
-            'sign': '',
-            'v': '1.0',
-            'type': 'originaljson',
-            'accountSite': 'xianyu',
-            'dataType': 'json',
-            'timeout': '20000',
-            'api': 'mtop.idle.web.xyh.item.list',
-            'sessionOption': 'AutoLoginOnly',
-            'spm_cnt': 'a21ybx.im.0.0',
-            'spm_pre': 'a21ybx.collection.menu.1.272b5141NafCNK'
-        }
+        params = build_api_params(
+            'mtop.idle.web.xyh.item.list',
+            spm_cnt='a21ybx.im.0.0',
+            spm_pre='a21ybx.collection.menu.1.272b5141NafCNK',
+        )
 
         data = {
             'needGroupInfo': False,
@@ -14248,7 +14198,7 @@ class XianyuLive:
         }
 
         # 始终从最新的cookies中获取_m_h5_tk token（刷新后cookies会被更新）
-        token = trans_cookies(self.cookies_str).get('_m_h5_tk', '').split('_')[0] if trans_cookies(self.cookies_str).get('_m_h5_tk') else ''
+        token = extract_h5_token(self.cookies_str)
 
         logger.warning(f"准备获取商品列表，token: {token}")
         if token:
@@ -14270,21 +14220,12 @@ class XianyuLive:
                 res_json = await response.json()
 
                 # 检查并更新Cookie
-                if 'set-cookie' in response.headers:
-                    new_cookies = {}
-                    for cookie in response.headers.getall('set-cookie', []):
-                        if '=' in cookie:
-                            name, value = cookie.split(';')[0].split('=', 1)
-                            new_cookies[name.strip()] = value.strip()
-
-                    # 更新cookies
-                    if new_cookies:
-                        self.cookies.update(new_cookies)
-                        # 生成新的cookie字符串
-                        self.cookies_str = '; '.join([f"{k}={v}" for k, v in self.cookies.items()])
-                        # 更新数据库中的Cookie
-                        await self.update_config_cookies()
-                        logger.warning("已更新Cookie到数据库")
+                new_cookies = extract_response_cookies(response)
+                if new_cookies:
+                    self.cookies.update(new_cookies)
+                    self.cookies_str = serialize_cookies(self.cookies)
+                    await self.update_config_cookies()
+                    logger.warning("已更新Cookie到数据库")
 
                 logger.info(f"商品信息获取响应: {res_json}")
 

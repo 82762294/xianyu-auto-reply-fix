@@ -26,6 +26,7 @@ from file_log_collector import setup_file_logging, get_file_log_collector
 from ai_reply_engine import ai_reply_engine
 from utils.qr_login import qr_login_manager
 from utils.xianyu_utils import trans_cookies
+from utils.api_helpers import serialize_cookies
 from utils.image_utils import image_manager
 from utils.time_utils import (
     get_local_now,
@@ -2777,7 +2778,7 @@ async def _execute_password_login(session_id: str, account_id: str, account: str
                     f"account_switched={merge_result.get('account_switched', False)}",
                     current_user
                 )
-                cookies_str = '; '.join([f"{k}={v}" for k, v in merged_cookies_dict.items()])
+                cookies_str = serialize_cookies(merged_cookies_dict)
 
                 if merge_result['missing_required_fields']:
                     missing_fields_text = ', '.join(merge_result['missing_required_fields'])

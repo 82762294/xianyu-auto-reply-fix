@@ -8,6 +8,8 @@ from datetime import datetime, timedelta
 import time
 import random
 
+from utils.api_helpers import serialize_cookies
+
 
 def send_notification(user_id: str, title: str, message: str, notification_type: str = "info"):
     """
@@ -2038,7 +2040,7 @@ def patch_login_with_password_headful():
                                     logger.info(f"获取到 {len(cookies_dict)} 个Cookie字段")
                                     
                                     # 生成Cookie字符串
-                                    cookie_str = '; '.join([f"{k}={v}" for k, v in cookies_dict.items()])
+                                    cookie_str = serialize_cookies(cookies_dict)
                                     logger.info(f"Cookie字符串:" + cookie_str)
                                     return cookies_dict
                                 else:

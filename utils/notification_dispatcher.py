@@ -16,6 +16,8 @@ from typing import Any, Dict, Iterable, Optional
 import aiohttp
 from loguru import logger
 
+from utils.api_helpers import safe_str as _safe_str_impl
+
 
 SUPPORTED_NOTIFICATION_TEMPLATE_TYPES = (
     'message',
@@ -93,10 +95,7 @@ VERIFICATION_TYPE_LABELS = {
 
 
 def _safe_str(value: Any) -> str:
-    try:
-        return str(value)
-    except Exception:
-        return repr(value)
+    return _safe_str_impl(value)
 
 
 def normalize_channel_type(channel_type: Any) -> str:
