@@ -97,8 +97,8 @@ class DBManager:
                     f.write(key)
                 try:
                     os.chmod(self.secret_key_path, 0o600)
-                except Exception:
-                    pass
+                except Exception as chmod_e:
+                    logger.warning(f"设置密钥文件权限失败 {self.secret_key_path}: {chmod_e}")
 
         self.secret_fernet = Fernet(key)
 
@@ -1056,8 +1056,8 @@ Cookie数量: {cookie_count}
                     # 如果重建失败，尝试回滚
                     try:
                         cursor.execute("DROP TABLE IF EXISTS cards_new")
-                    except:
-                        pass
+                    except Exception as drop_e:
+                        logger.debug(f"清理cards_new临时表失败: {drop_e}")
             else:
                 logger.error(f"检查cards表约束时出现未知错误: {e}")
 
@@ -1129,8 +1129,8 @@ Cookie数量: {cookie_count}
             # 如果迁移失败，尝试清理
             try:
                 cursor.execute("DROP TABLE IF EXISTS notification_templates_new")
-            except:
-                pass
+            except Exception as drop_e:
+                logger.debug(f"清理notification_templates_new临时表失败: {drop_e}")
 
     def check_and_upgrade_db(self, cursor):
         """检查数据库版本并执行必要的升级"""
@@ -1798,8 +1798,8 @@ Cookie数量: {cookie_count}
             # 如果迁移失败，尝试回滚
             try:
                 cursor.execute('DROP TABLE IF EXISTS keywords_temp')
-            except:
-                pass
+            except Exception as drop_e:
+                logger.debug(f"清理keywords_temp临时表失败: {drop_e}")
             raise
 
     def close(self):
@@ -3939,11 +3939,13 @@ Cookie数量: {cookie_count}
             try:
                 # Windows系统字体
                 font = ImageFont.truetype("arial.ttf", 20)
-            except:
+            except Exception as font_e:
+                logger.debug(f"加载字体arial.ttf失败: {font_e}")
                 try:
                     # 备用字体
                     font = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", 20)
-                except:
+                except Exception as font_e2:
+                    logger.debug(f"加载备用字体失败: {font_e2}")
                     # 使用默认字体
                     font = ImageFont.load_default()
 
@@ -5860,7 +5862,8 @@ Cookie数量: {cookie_count}
                     if item_info.get('item_detail'):
                         try:
                             item_info['item_detail_parsed'] = json.loads(item_info['item_detail'])
-                        except:
+                        except (json.JSONDecodeError, ValueError) as parse_e:
+                            logger.debug(f"解析item_detail JSON失败: {parse_e}")
                             item_info['item_detail_parsed'] = {}
                     logger.info(f"item_info: {item_info}")
                     return item_info
@@ -5984,7 +5987,8 @@ Cookie数量: {cookie_count}
                     if item_info.get('item_detail'):
                         try:
                             item_info['item_detail_parsed'] = json.loads(item_info['item_detail'])
-                        except:
+                        except (json.JSONDecodeError, ValueError) as parse_e:
+                            logger.debug(f"解析item_detail JSON失败: {parse_e}")
                             item_info['item_detail_parsed'] = {}
 
                     items.append(item_info)
@@ -6019,7 +6023,8 @@ Cookie数量: {cookie_count}
                     if item_info.get('item_detail'):
                         try:
                             item_info['item_detail_parsed'] = json.loads(item_info['item_detail'])
-                        except:
+                        except (json.JSONDecodeError, ValueError) as parse_e:
+                            logger.debug(f"解析item_detail JSON失败: {parse_e}")
                             item_info['item_detail_parsed'] = {}
 
                     items.append(item_info)
@@ -6186,8 +6191,8 @@ Cookie数量: {cookie_count}
             logger.error(f"批量保存商品信息失败: {e}")
             try:
                 cursor.execute('ROLLBACK')
-            except:
-                pass
+            except Exception as rb_e:
+                logger.debug(f"回滚失败: {rb_e}")
             return success_count
 
     def batch_update_item_title_price(self, items_data: list) -> int:
@@ -6253,8 +6258,8 @@ Cookie数量: {cookie_count}
             logger.error(f"批量更新商品标题和价格失败: {e}")
             try:
                 cursor.execute('ROLLBACK')
-            except:
-                pass
+            except Exception as rb_e:
+                logger.debug(f"回滚失败: {rb_e}")
             return success_count
 
     def delete_item_info(self, cookie_id: str, item_id: str) -> bool:
@@ -6331,8 +6336,8 @@ Cookie数量: {cookie_count}
             logger.error(f"批量删除商品信息失败: {e}")
             try:
                 cursor.execute('ROLLBACK')
-            except:
-                pass
+            except Exception as rb_e:
+                logger.debug(f"回滚失败: {rb_e}")
             return success_count
 
     # ==================== 用户设置管理方法 ====================
@@ -7222,7 +7227,7 @@ Cookie数量: {cookie_count}
                 # 检查是否存在yifan相关字段，如果不存在则添加
                 try:
                     cursor.execute("SELECT yifan_orderno FROM orders LIMIT 1")
-                except:
+                except Exception:
                     # 字段不存在，需要添加
                     logger.info("为orders表添加亦凡回调相关字段...")
                     cursor.execute("ALTER TABLE orders ADD COLUMN yifan_orderno TEXT")
@@ -7293,8 +7298,8 @@ Cookie数量: {cookie_count}
                 try:
                     cursor.execute("SELECT yifan_orderno FROM orders LIMIT 1")
                     has_yifan_fields = True
-                except:
-                    pass
+                except Exception:
+                    logger.debug("检查yifan_orderno字段失败，字段可能不存在")
                 
                 if has_yifan_fields:
                     cursor.execute('''
@@ -7370,7 +7375,7 @@ Cookie数量: {cookie_count}
                 # 检查是否存在yifan相关字段
                 try:
                     cursor.execute("SELECT yifan_orderno FROM orders LIMIT 1")
-                except:
+                except Exception:
                     logger.warning("orders表不包含yifan_orderno字段")
                     return None
                 
@@ -7425,7 +7430,7 @@ Cookie数量: {cookie_count}
                 # 检查是否存在chat_id字段，如果不存在则添加
                 try:
                     cursor.execute("SELECT chat_id FROM orders LIMIT 1")
-                except:
+                except Exception:
                     logger.info("为orders表添加chat_id字段...")
                     cursor.execute("ALTER TABLE orders ADD COLUMN chat_id TEXT")
                     self.conn.commit()

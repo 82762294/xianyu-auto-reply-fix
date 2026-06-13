@@ -99,8 +99,8 @@ class XianyuSearcher:
                         if local_ip.startswith('172.') or local_ip.startswith('10.'):
                             logger.warning(f"⚠️ 检测到Docker内网IP: {local_ip}")
                             local_ip = None  # 重置，使用localhost
-                    except:
-                        pass
+                    except Exception as ip_e:
+                        logger.debug(f"获取本机IP失败: {ip_e}")
                 
                 if not local_ip:
                     local_ip = "localhost"
@@ -181,7 +181,7 @@ class XianyuSearcher:
                     await page.wait_for_selector('#nocaptcha', timeout=500, state='attached')
                     logger.debug("✅ 刮刮乐容器 #nocaptcha 已加载")
                     await asyncio.sleep(0.2)  # 等待容器内部元素加载
-                except:
+                except Exception:
                     # 容器未找到也继续，可能滑块还没出现
                     logger.debug("刮刮乐容器未立即加载，继续查找按钮...")
                 
@@ -209,7 +209,7 @@ class XianyuSearcher:
                             logger.info(f"✅ 在主页面找到刮刮乐滑块按钮（可见）: {selector}")
                             search_context = page
                             break
-                    except:
+                    except Exception:
                         # 如果等待可见失败，尝试只等待存在（attached）
                         try:
                             slider_button = await page.wait_for_selector(selector, timeout=300, state='attached')
@@ -217,7 +217,7 @@ class XianyuSearcher:
                                 logger.warning(f"⚠️ 在主页面找到刮刮乐滑块按钮（不可见但存在）: {selector}")
                                 search_context = page
                                 break
-                        except:
+                        except Exception:
                             continue
                 
                 # 如果主页面没找到，尝试在iframe中查找（极速查找）
@@ -236,7 +236,7 @@ class XianyuSearcher:
                                         found_in_iframe = True
                                         search_context = frame  # iframe上下文用于查找
                                         break
-                                except:
+                                except Exception:
                                     continue
                             if slider_button:
                                 break
@@ -366,7 +366,7 @@ class XianyuSearcher:
                     if captcha_in_main:
                         try:
                             main_visible = await captcha_in_main.is_visible()
-                        except:
+                        except Exception:
                             main_visible = False
                     
                     # 检查iframe中的滑块
@@ -381,9 +381,9 @@ class XianyuSearcher:
                                         if await captcha_in_iframe.is_visible():
                                             iframe_visible = True
                                             break
-                                    except:
+                                    except Exception:
                                         pass
-                    except:
+                    except Exception:
                         pass
                     
                     # 判断成功：主页面和iframe都没有可见的滑块
@@ -520,7 +520,7 @@ class XianyuSearcher:
                                     has_slider = True
                                     detected_selector = "iframe-scratch-captcha"
                                     break
-                            except:
+                            except Exception:
                                 continue
                 except Exception as e:
                     logger.debug(f"检查 iframe 时出错: {e}")
@@ -548,7 +548,7 @@ class XianyuSearcher:
                                           ('Release the slider' in page_html) or \
                                           ('fully appears' in page_html)
                     is_scratch_captcha = has_scratch_features
-                except:
+                except Exception:
                     is_scratch_captcha = False
             
             if is_scratch_captcha:
@@ -611,8 +611,8 @@ class XianyuSearcher:
                         slider_handler.context = None
                         slider_handler.browser = None
                         slider_handler.playwright = None
-                except:
-                    pass
+                except Exception as cleanup_e:
+                    logger.debug(f"清理slider_handler失败: {cleanup_e}")
                 
                 return False
                 
@@ -874,7 +874,7 @@ class XianyuSearcher:
                 try:
                     await self.page.keyboard.press('Escape')
                     await asyncio.sleep(0.5)
-                except:
+                except Exception:
                     pass
                 # 【核心】检测并处理滑块验证 → 使用公共方法
                 logger.info(f"检测是否有滑块验证...")
@@ -1001,7 +1001,7 @@ class XianyuSearcher:
                             numeric_price = clean_price.replace('万', '').strip()
                             price_value = float(numeric_price) * 10000
                             price = f"¥{price_value:.0f}"
-                        except:
+                        except (ValueError, TypeError):
                             price = f"¥{clean_price}"  # 如果转换失败，保持原样但确保有¥符号
                     else:
                         # 普通价格，确保有¥符号
@@ -1045,7 +1045,7 @@ class XianyuSearcher:
                     publish_time = datetime.fromtimestamp(
                         int(publish_timestamp)/1000
                     ).strftime("%Y-%m-%d %H:%M")
-                except:
+                except (ValueError, TypeError, OSError):
                     pass
 
             # 提取"人想要"的数字用于排序
@@ -1331,7 +1331,7 @@ class XianyuSearcher:
                 try:
                     await self.page.keyboard.press('Escape')
                     await asyncio.sleep(0.5)
-                except:
+                except Exception:
                     pass
                 # 【核心】检测并处理滑块验证 → 使用公共方法
                 logger.info(f"检测是否有滑块验证...")

@@ -178,8 +178,8 @@ class ImageUploader:
             if temp_path and os.path.exists(temp_path):
                 try:
                     os.remove(temp_path)
-                except:
-                    pass
+                except Exception as cleanup_e:
+                    logger.debug(f"清理临时文件失败 {temp_path}: {cleanup_e}")
     
     def _parse_upload_response(self, response_text: str) -> Optional[str]:
         """解析上传响应获取图片URL"""

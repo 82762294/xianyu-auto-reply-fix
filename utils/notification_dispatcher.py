@@ -125,8 +125,8 @@ def parse_notification_config(config: Any) -> Dict[str, Any]:
     try:
         if isinstance(config, str):
             return json.loads(config)
-    except (json.JSONDecodeError, TypeError):
-        pass
+    except (json.JSONDecodeError, TypeError) as e:
+        logger.debug(f"notification config parse fell through to raw wrapper: {e}")
 
     return {'config': config}
 
@@ -295,7 +295,7 @@ async def _send_feishu_notification(config_data: Dict[str, Any], message: str, *
                     logger.warning(f"【{account_id}】飞书通知发送失败: {response_json.get('msg', '未知错误')}")
                     return False
             except json.JSONDecodeError:
-                pass
+                logger.debug(f"【{account_id}】飞书响应非JSON格式，无法解析业务状态码: {response_text[:200]}")
             logger.info(f"【{account_id}】飞书通知发送成功")
             return True
 
@@ -384,11 +384,12 @@ async def _send_email_notification(config_data: Dict[str, Any], message: str, *,
             if server:
                 try:
                     server.quit()
-                except Exception:
+                except Exception as quit_e:
+                    logger.debug(f"【{account_id}】SMTP quit失败，尝试close: {quit_e}")
                     try:
                         server.close()
-                    except Exception:
-                        pass
+                    except Exception as close_e:
+                        logger.debug(f"【{account_id}】SMTP close失败: {close_e}")
 
     try:
         loop = asyncio.get_running_loop()

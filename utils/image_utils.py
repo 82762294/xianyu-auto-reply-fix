@@ -123,7 +123,8 @@ class ImageManager:
                     'WEBP': 'webp'
                 }
                 return format_to_ext.get(img.format, 'jpg')
-        except:
+        except Exception as e:
+            logger.debug(f"检测图片格式失败，使用默认jpg: {e}")
             return 'jpg'
     
     def _process_image(self, image_data: bytes) -> bytes:

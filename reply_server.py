@@ -406,7 +406,8 @@ def generate_captcha_image(code: str) -> bytes:
         try:
             font = ImageFont.truetype(font_path, 32)
             break
-        except:
+        except Exception as font_e:
+            logger.debug(f"加载字体失败 {font_path}: {font_e}")
             continue
     
     if font is None:
@@ -813,8 +814,8 @@ async def log_requests(request, call_next):
                 # 检查token是否过期
                 if time.time() - token_data['timestamp'] <= TOKEN_EXPIRE_TIME:
                     user_info = f"【{token_data['username']}#{token_data['user_id']}】"
-    except Exception:
-        pass
+    except Exception as auth_e:
+        logger.debug(f"解析用户信息失败: {auth_e}")
 
     logger.info(f"🌐 {user_info} API请求: {request.method} {request.url.path}")
 
@@ -852,7 +853,8 @@ async def health_check():
         try:
             db_manager.get_all_cookies()
             db_status = "ok"
-        except Exception:
+        except Exception as db_e:
+            logger.warning(f"健康检查数据库连接失败: {db_e}")
             db_status = "error"
 
         # 获取系统状态
@@ -2085,8 +2087,8 @@ async def xianyu_reply(req: RequestModel):
             send_user_name=req.send_user_name,
             send_message=req.send_message,
         )
-    except Exception:
-        # 如果格式化失败，返回原始内容
+    except Exception as fmt_e:
+        logger.warning(f"回复模板格式化失败，使用原始模板: {fmt_e}")
         send_msg = msg_template
 
     # 如果是默认回复且开启了"只回复一次"，记录回复记录
@@ -3034,8 +3036,8 @@ async def _execute_password_login(session_id: str, account_id: str, account: str
             try:
                 from XianyuAutoAsync import XianyuLive
                 XianyuLive.end_manual_refresh(account_id, source=manual_refresh_owner)
-            except Exception:
-                pass
+            except Exception as cleanup_e:
+                logger.warning(f"清理手动刷新状态失败 {account_id}: {cleanup_e}")
         import traceback
         logger.error(traceback.format_exc())
 
@@ -3547,7 +3549,8 @@ async def process_qr_login_cookies(cookies: str, unb: str, current_user: Dict[st
                     existing_account_id = account_id
                     previous_cookie_value = cookie_value
                     break
-            except:
+            except Exception as parse_e:
+                logger.debug(f"解析账号 {account_id} 的Cookie失败: {parse_e}")
                 continue
 
         # 确定账号ID
@@ -3725,8 +3728,8 @@ async def process_qr_login_cookies(cookies: str, unb: str, current_user: Dict[st
                                         'token_prewarmed': token_prewarmed,
                                     })
                                 )
-                        except Exception:
-                            pass
+                        except Exception as risk_log_e:
+                            logger.debug(f"更新风控日志失败: {risk_log_e}")
 
                     return {
                         'account_id': account_id,
@@ -3751,8 +3754,8 @@ async def process_qr_login_cookies(cookies: str, unb: str, current_user: Dict[st
                                 duration_ms=max(0, int((time.time() - risk_log_started_at) * 1000)),
                                 event_meta=_build_risk_event_meta({'account_id': account_id, 'is_new_account': is_new_account})
                             )
-                        except Exception:
-                            pass
+                        except Exception as risk_log_e:
+                            logger.debug(f"更新风控日志失败: {risk_log_e}")
                     # 降级处理：使用原始扫码cookie
                     return await _fallback_save_qr_cookie(account_id, cookies, user_id, is_new_account, current_user, "无法从数据库获取真实cookie")
             else:
@@ -3769,8 +3772,8 @@ async def process_qr_login_cookies(cookies: str, unb: str, current_user: Dict[st
                             duration_ms=max(0, int((time.time() - risk_log_started_at) * 1000)),
                             event_meta=_build_risk_event_meta({'account_id': account_id, 'is_new_account': is_new_account})
                         )
-                    except Exception:
-                        pass
+                    except Exception as risk_log_e:
+                        logger.debug(f"更新风控日志失败: {risk_log_e}")
                 # 降级处理：使用原始扫码cookie
                 return await _fallback_save_qr_cookie(account_id, cookies, user_id, is_new_account, current_user, "真实cookie获取失败")
 
@@ -3788,8 +3791,8 @@ async def process_qr_login_cookies(cookies: str, unb: str, current_user: Dict[st
                         duration_ms=max(0, int((time.time() - risk_log_started_at) * 1000)),
                         event_meta=_build_risk_event_meta({'account_id': account_id, 'is_new_account': is_new_account})
                     )
-                except Exception:
-                    pass
+                except Exception as risk_log_e:
+                    logger.debug(f"更新风控日志失败: {risk_log_e}")
             # 降级处理：使用原始扫码cookie
             return await _fallback_save_qr_cookie(account_id, cookies, user_id, is_new_account, current_user, f"获取真实cookie异常: {str(refresh_e)}")
 
@@ -3904,8 +3907,8 @@ async def refresh_cookies_from_qr_login(
                         duration_ms=max(0, int((time.time() - risk_log_started_at) * 1000)),
                         event_meta=_build_risk_event_meta({'account_id': cookie_id})
                     )
-                except Exception:
-                    pass
+                except Exception as risk_log_e:
+                    logger.debug(f"更新风控日志失败: {risk_log_e}")
 
             # 如果cookie_manager存在，更新其中的cookie
             if cookie_manager.manager:
@@ -3936,8 +3939,8 @@ async def refresh_cookies_from_qr_login(
                         duration_ms=max(0, int((time.time() - risk_log_started_at) * 1000)),
                         event_meta=_build_risk_event_meta({'account_id': cookie_id})
                     )
-                except Exception:
-                    pass
+                except Exception as risk_log_e:
+                    logger.debug(f"更新风控日志失败: {risk_log_e}")
             return {'success': False, 'message': '获取真实cookie失败'}
 
     except Exception as e:
@@ -3955,8 +3958,8 @@ async def refresh_cookies_from_qr_login(
                     duration_ms=max(0, int((time.time() - risk_log_started_at) * 1000)),
                     event_meta=_build_risk_event_meta({'account_id': cookie_id})
                 )
-            except Exception:
-                pass
+            except Exception as risk_log_e:
+                logger.debug(f"更新风控日志失败: {risk_log_e}")
         return {'success': False, 'message': f'刷新cookie失败: {str(e)}'}
 
 
@@ -4520,7 +4523,7 @@ async def test_notification_template(data: TestNotificationIn, current_user: Dic
                                             success_channels.append(channel_name)
                                         else:
                                             failed_channels.append(f"{channel_name} ({resp_json.get('msg', resp_text[:50])})")
-                                    except:
+                                    except (json.JSONDecodeError, ValueError):
                                         success_channels.append(channel_name)
                                 else:
                                     failed_channels.append(f"{channel_name} (HTTP {resp.status}: {resp_text[:50]})")
