@@ -22,6 +22,7 @@ import asyncio
 from typing import Optional, Tuple, List, Dict, Any, Callable
 from loguru import logger
 from collections import defaultdict
+from utils.api_helpers import serialize_cookies
 
 
 # ============================================================================
@@ -7381,7 +7382,7 @@ class XianyuSliderStealth:
                     logger.info(f"【{self.pure_user_id}】  {name} = {display_value}")
                 
                 # 将cookie转换为字符串格式
-                cookie_str = '; '.join([f"{k}={v}" for k, v in cookies.items()])
+                cookie_str = serialize_cookies(cookies)
                 logger.info(f"【{self.pure_user_id}】Cookie字符串格式: {cookie_str[:200]}..." if len(cookie_str) > 200 else f"【{self.pure_user_id}】Cookie字符串格式: {cookie_str}")
                 
                 logger.info(f"【{self.pure_user_id}】登录成功，准备关闭浏览器")
