@@ -3704,6 +3704,13 @@ Cookie数量: {cookie_count}
                             updated_rows.append([row_dict[col] for col in columns])
                         rows = updated_rows
 
+                    # Validate column names: only allow alphanumeric and underscores
+                    import re as _re
+                    _col_pattern = _re.compile(r'^[a-zA-Z_][a-zA-Z0-9_]*$')
+                    for col in columns:
+                        if not _col_pattern.match(col):
+                            raise ValueError(f"备份数据中包含非法列名: {col}")
+
                     # 构建插入语句
                     placeholders = ','.join(['?' for _ in columns])
 
@@ -6562,8 +6569,25 @@ Cookie数量: {cookie_count}
                 logger.error(f"删除用户及相关数据失败: {e}")
                 return False
 
+    # Whitelist of tables allowed for generic data access methods
+    _ALLOWED_TABLE_NAMES = {
+        'users', 'cookies', 'cookie_status', 'keywords', 'default_replies',
+        'default_reply_records', 'ai_reply_settings', 'ai_conversations',
+        'ai_item_cache', 'item_info', 'message_notifications', 'cards',
+        'delivery_rules', 'notification_channels', 'user_settings',
+        'system_settings', 'email_verifications', 'captcha_codes',
+        'orders', 'item_replay', 'risk_control_logs',
+    }
+
+    def _validate_table_name(self, table_name: str) -> str:
+        """Validate that the table name is in the allowed whitelist."""
+        if table_name not in self._ALLOWED_TABLE_NAMES:
+            raise ValueError(f"不允许访问的表: {table_name}")
+        return table_name
+
     def get_table_data(self, table_name: str):
         """获取指定表的所有数据"""
+        self._validate_table_name(table_name)
         with self.lock:
             try:
                 cursor = self.conn.cursor()
@@ -7440,6 +7464,7 @@ Cookie数量: {cookie_count}
 
     def delete_table_record(self, table_name: str, record_id: str):
         """删除指定表的指定记录"""
+        self._validate_table_name(table_name)
         with self.lock:
             try:
                 cursor = self.conn.cursor()
@@ -7488,6 +7513,7 @@ Cookie数量: {cookie_count}
 
     def clear_table_data(self, table_name: str):
         """清空指定表的所有数据"""
+        self._validate_table_name(table_name)
         with self.lock:
             try:
                 cursor = self.conn.cursor()

@@ -58,7 +58,6 @@ KEYWORDS_FILE = Path(__file__).parent / "回复关键字.txt"
 
 # 简单的用户认证配置
 ADMIN_USERNAME = "admin"
-DEFAULT_ADMIN_PASSWORD = "admin123"  # 系统初始化时的默认密码
 SESSION_TOKENS = {}  # 存储会话token: {token: {'user_id': int, 'username': str, 'timestamp': float}}
 TOKEN_EXPIRE_TIME = 24 * 60 * 60  # token过期时间：24小时
 
@@ -765,13 +764,22 @@ class ResponseModel(BaseModel):
     data: ResponseData
 
 
+_enable_docs = os.environ.get("ENABLE_API_DOCS", "").lower() in ("1", "true", "yes")
+
 app = FastAPI(
     title="Xianyu Management API",
     version="1.0.0",
     description="闲鱼管理系统API",
-    docs_url="/docs",
-    redoc_url="/redoc"
+    docs_url="/docs" if _enable_docs else None,
+    redoc_url="/redoc" if _enable_docs else None,
+    openapi_url="/openapi.json" if _enable_docs else None,
 )
+
+# Sanitize unhandled exception details: log the real error, return a generic message
+@app.exception_handler(Exception)
+async def _global_exception_handler(request: Request, exc: Exception):
+    logger.error(f"Unhandled error on {request.method} {request.url.path}: {exc}")
+    return JSONResponse(status_code=500, content={"detail": "服务器内部错误，请稍后重试"})
 
 # 注册刮刮乐远程控制路由
 if CAPTCHA_ROUTER_AVAILABLE:
@@ -841,7 +849,7 @@ if not os.path.exists(uploads_dir):
 
 # 健康检查端点
 @app.get('/health')
-async def health_check():
+async def health_check(current_user: Optional[Dict[str, Any]] = Depends(get_current_user_optional)):
     """健康检查端点，用于Docker健康检查和负载均衡器"""
     try:
         # 检查Cookie管理器状态
@@ -855,35 +863,39 @@ async def health_check():
         except Exception:
             db_status = "error"
 
-        # 获取系统状态
-        import psutil
-        cpu_percent = psutil.cpu_percent(interval=1)
-        memory_info = psutil.virtual_memory()
+        is_healthy = manager_status == "ok" and db_status == "ok"
 
         status = {
-            "status": "healthy" if manager_status == "ok" and db_status == "ok" else "unhealthy",
+            "status": "healthy" if is_healthy else "unhealthy",
             "timestamp": time.time(),
-            "services": {
+        }
+
+        # Only expose detailed system info to authenticated users
+        if current_user:
+            import psutil
+            cpu_percent = psutil.cpu_percent(interval=1)
+            memory_info = psutil.virtual_memory()
+            status["services"] = {
                 "cookie_manager": manager_status,
                 "database": db_status
-            },
-            "system": {
+            }
+            status["system"] = {
                 "cpu_percent": cpu_percent,
                 "memory_percent": memory_info.percent,
                 "memory_available": memory_info.available
             }
-        }
 
-        if status["status"] == "unhealthy":
+        if not is_healthy:
             raise HTTPException(status_code=503, detail=status)
 
         return status
 
-    except Exception as e:
+    except HTTPException:
+        raise
+    except Exception:
         return {
             "status": "unhealthy",
             "timestamp": time.time(),
-            "error": str(e)
         }
 
 
@@ -1907,9 +1919,8 @@ async def register(request: RegisterRequest):
 
 # ------------------------- 发送消息接口 -------------------------
 
-# 固定的API秘钥（生产环境中应该从配置文件或环境变量读取）
-# 注意：现在从系统设置中读取QQ回复消息秘钥
-API_SECRET_KEY = "xianyu_api_secret_2024"  # 保留作为后备
+# API秘钥从环境变量读取，不再硬编码
+API_SECRET_KEY = os.environ.get("XIANYU_API_SECRET_KEY", "")
 
 class SendMessageRequest(BaseModel):
     api_key: str
@@ -1931,15 +1942,19 @@ def verify_api_key(api_key: str) -> bool:
         from db_manager import db_manager
         qq_secret_key = db_manager.get_system_setting('qq_reply_secret_key')
 
-        # 如果系统设置中没有配置，使用默认值
+        # 如果系统设置中没有配置，从环境变量读取
         if not qq_secret_key:
             qq_secret_key = API_SECRET_KEY
 
-        return api_key == qq_secret_key
+        # Reject if no secret is configured anywhere
+        if not qq_secret_key:
+            logger.warning("API秘钥未配置，拒绝请求")
+            return False
+
+        return secrets.compare_digest(api_key, qq_secret_key)
     except Exception as e:
         logger.error(f"验证API秘钥时发生异常: {e}")
-        # 异常情况下使用默认秘钥验证
-        return api_key == API_SECRET_KEY
+        return False
 
 
 @app.post('/send-message', response_model=SendMessageResponse)
@@ -1966,14 +1981,6 @@ async def send_message_api(request: SendMessageRequest):
             return SendMessageResponse(
                 success=False,
                 message="API秘钥不能为空"
-            )
-
-        # 特殊测试秘钥处理
-        if cleaned_api_key == "zhinina_test_key":
-            logger.info("使用测试秘钥，直接返回成功")
-            return SendMessageResponse(
-                success=True,
-                message="接口验证成功"
             )
 
         # 验证API秘钥
@@ -6025,8 +6032,10 @@ def delete_keyword_by_index(cid: str, index: int, current_user: Dict[str, Any] =
 
 
 @app.get("/debug/keywords-table-info")
-def debug_keywords_table_info(current_user: Dict[str, Any] = Depends(get_current_user)):
-    """调试：检查keywords表结构"""
+def debug_keywords_table_info(admin_user: Dict[str, Any] = Depends(require_admin)):
+    """调试：检查keywords表结构（仅管理员且开启调试模式时可用）"""
+    if not os.environ.get("ENABLE_DEBUG_ENDPOINTS", "").lower() in ("1", "true", "yes"):
+        raise HTTPException(status_code=404, detail="Not Found")
     try:
         import sqlite3
         conn = sqlite3.connect(db_manager.db_path)
@@ -6049,7 +6058,7 @@ def debug_keywords_table_info(current_user: Dict[str, Any] = Depends(get_current
         }
     except Exception as e:
         logger.error(f"检查表结构失败: {e}")
-        raise HTTPException(status_code=500, detail=f"检查表结构失败: {str(e)}")
+        raise HTTPException(status_code=500, detail="检查表结构失败")
 
 
 # 卡券管理API
